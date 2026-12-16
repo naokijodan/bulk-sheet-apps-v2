@@ -2538,7 +2538,8 @@ function buildSanitizeRequest_(settings, prompt) {
 
   // ---------- OpenAI ----------
   if (platform === 'openai') {
-    var isGpt5 = /^gpt-5/i.test(model || '');
+    model = normalizeOpenAIModel_(model || 'gpt-6-luna');
+    var isGpt5 = /^gpt-[56]/i.test(model || '');
 
     if (isGpt5) {
       return {
@@ -2550,7 +2551,7 @@ function buildSanitizeRequest_(settings, prompt) {
           "User-Agent": "GoogleAppsScript/1.0"
         },
         payload: JSON.stringify({
-          model: model || 'gpt-5-mini',
+          model: model || 'gpt-6-luna',
           input: [{
             role: "user",
             content: [{ type: "input_text", text: prompt }]
@@ -2571,7 +2572,7 @@ function buildSanitizeRequest_(settings, prompt) {
           "User-Agent": "GoogleAppsScript/1.0"
         },
         payload: JSON.stringify({
-          model: model || 'gpt-4o-mini',
+          model: model || 'gpt-6-luna',
           messages: [{ role: "user", content: prompt }],
           temperature: 0.2,
           max_tokens: 2000
@@ -2594,9 +2595,9 @@ function buildSanitizeRequest_(settings, prompt) {
         "User-Agent": "GoogleAppsScript/1.0"
       },
       payload: JSON.stringify({
-        model: model || 'claude-3-haiku-20240307',
+        model: normalizeClaudeModel_(model),
         max_tokens: 2000,
-        temperature: 0.2,
+        thinking: { type: 'disabled' },
         messages: [{ role: "user", content: prompt }]
       }),
       muteHttpExceptions: true,
@@ -2607,13 +2608,13 @@ function buildSanitizeRequest_(settings, prompt) {
   // ---------- Gemini ----------
   if (platform === 'gemini') {
     return {
-      url: "https://generativelanguage.googleapis.com/v1beta/models/" + (model || 'gemini-1.5-flash') + ":generateContent?key=" + apiKey,
+      url: "https://generativelanguage.googleapis.com/v1beta/models/" + normalizeGeminiModel_(model) + ":generateContent?key=" + apiKey,
       method: "post",
       contentType: "application/json",
       headers: { "User-Agent": "GoogleAppsScript/1.0" },
       payload: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 2000 }
+        generationConfig: { maxOutputTokens: 8192 }
       }),
       muteHttpExceptions: true,
       followRedirects: true
@@ -2672,15 +2673,10 @@ function parseSanitizeResponse_(platform, httpResp) {
       }
 
     } else if (platform === 'claude') {
-      if (data.content && data.content[0]) {
-        content = data.content[0].text || '';
-      }
+      content = extractClaudeText_(data);
 
     } else if (platform === 'gemini') {
-      if (data.candidates && data.candidates[0] && data.candidates[0].content) {
-        var p0 = data.candidates[0].content.parts && data.candidates[0].content.parts[0];
-        content = (p0 && p0.text) || '';
-      }
+      content = extractGeminiText_(data);
     }
 
     if (!content) {

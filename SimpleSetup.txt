@@ -22,7 +22,7 @@
       <input id="apiKey" type="password" placeholder="sk-..." />
       <div class="hint">
         ※ このキーはユーザーごとの設定（UserProperties）に保存され、フル版設定とは独立です。<br>
-        ※ 簡易版では <b>GPT-5-nano</b> / <b>EBAY_FULL_LISTING_PROMPT</b> / <b>Profit-Amounts</b> 固定で動作します。
+        ※ 簡易版では <b>GPT-6 Luna</b> / <b>EBAY_FULL_LISTING_PROMPT</b> / <b>Profit-Amounts</b> 固定で動作します。
       </div>
     </div>
     <div class="actions">

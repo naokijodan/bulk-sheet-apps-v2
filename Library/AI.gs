@@ -828,8 +828,8 @@ function callAI(jpTitle, jpDesc, quantity, costYen, settings) {
 }
 
 function callOpenAI(prompt, settings) {
-  var primary = settings.model || 'gpt-5-nano';
-  var isGpt5 = /^gpt-5/i.test(primary || '');
+  var primary = normalizeOpenAIModel_(settings.model || 'gpt-6-luna');
+  var isGpt5 = /^gpt-[56]/i.test(primary || '');
   var usedModel = primary;
   var fallbackUsed = false;
 
@@ -876,13 +876,12 @@ function callOpenAI(prompt, settings) {
 
   // フォールバック（最小限）
   if (response.getResponseCode() !== 200) {
-    var fallbacks = isGpt5
-      ? ['gpt-5-mini', 'gpt-5-nano-2025-08-07']   // GPT-5 系のみ
-      : ['gpt-4o-mini', 'gpt-4o'];
+    // 2026-12-15: gpt-5系・gpt-4o系はOpenAIで終了済み/終了予定のため、予備はgpt-6-lunaのみ
+    var fallbacks = (primary === 'gpt-6-luna') ? [] : ['gpt-6-luna'];
     for (var i = 0; i < fallbacks.length; i++) {
       usedModel = fallbacks[i];
       try {
-        response = /^gpt-5/i.test(usedModel) ? invokeResponses(usedModel) : invokeChat(usedModel);
+        response = /^gpt-[56]/i.test(usedModel) ? invokeResponses(usedModel) : invokeChat(usedModel);
         if (response.getResponseCode() === 200) { fallbackUsed = true; break; }
       } catch (_) {}
     }
@@ -953,9 +952,9 @@ return {
 
 function callClaude(prompt, settings) {
   var payload = {
-    model: settings.model,
+    model: normalizeClaudeModel_(settings.model),
     max_tokens: 1000,
-    temperature: 0.2,
+    thinking: { type: 'disabled' },   // 2026-12-15: 最新モデルは思考が既定ON。temperatureは送らない（400になる）
     messages: [{ role: "user", content: prompt }]
   };
   var options = {
@@ -975,7 +974,7 @@ function callClaude(prompt, settings) {
   var data = JSON.parse(response.getContentText());
   if (!data.content || !data.content[0]) throw new Error("Invalid Claude API response format");
 
-  var content = data.content[0].text || "";
+  var content = extractClaudeText_(data);
   var fields  = parseAIResponseToFields(content);
   var usage   = data.usage || { input_tokens:0, output_tokens:0 };
 
@@ -997,7 +996,7 @@ function callClaude(prompt, settings) {
 function callGemini(prompt, settings) {
   var payload = {
     contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, maxOutputTokens: 1000 }
+    generationConfig: { maxOutputTokens: 8192 }   // 2026-12-15: temperature廃止。maxOutputTokensは思考トークンを含むため大きめ
   };
   var options = {
     method: "POST",
@@ -1006,14 +1005,14 @@ function callGemini(prompt, settings) {
     payload: JSON.stringify(payload),
     muteHttpExceptions: true
   };
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + settings.model + ":generateContent?key=" + settings.apiKey;
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + normalizeGeminiModel_(settings.model) + ":generateContent?key=" + settings.apiKey;
   var response = UrlFetchApp.fetch(url, options);
   if (response.getResponseCode() !== 200) throw new Error('Gemini API Error: ' + response.getResponseCode() + ' - ' + response.getContentText());
 
   var data = JSON.parse(response.getContentText());
   if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) throw new Error("Invalid Gemini API response format");
 
-  var content = (data.candidates[0].content.parts[0] || {}).text || "";
+  var content = extractGeminiText_(data);
   var fields  = parseAIResponseToFields(content);
   var usage   = data.usageMetadata || { promptTokenCount:0, candidatesTokenCount:0 };
 
@@ -1045,12 +1044,13 @@ function buildRequestForProvider_(settings, item) {
 
   // ---------- OpenAI ----------
   if (platform === 'openai') {
-    var isGpt5 = /^gpt-5/i.test(model || '');
+    model = normalizeOpenAIModel_(model || 'gpt-6-luna');
+    var isGpt5 = /^gpt-[56]/i.test(model || '');
 
     if (isGpt5) {
       // GPT-5系 → Responses API
       var payload_resp = {
-        model: model || 'gpt-5-mini',
+        model: model || 'gpt-6-luna',
         input: [{
           role: "user",
           content: [{ type: "input_text", text: prompt }]
@@ -1074,7 +1074,7 @@ function buildRequestForProvider_(settings, item) {
     } else {
       // GPT-4o/4系 → Chat Completions
       var payload_oa = {
-        model: model || 'gpt-4o-mini',
+        model: model || 'gpt-6-luna',
         messages: [{ role: "user", content: prompt }],
         temperature: 0.2,
         max_tokens: 1000
@@ -1097,9 +1097,9 @@ function buildRequestForProvider_(settings, item) {
   // ---------- Claude ----------
   if (platform === 'claude') {
     var payload_cl = {
-      model: model || 'claude-3-haiku-20240307',
+      model: normalizeClaudeModel_(model),
       max_tokens: 1000,
-      temperature: 0.2,
+      thinking: { type: 'disabled' },
       messages: [{ role: "user", content: prompt }]
     };
     return {
@@ -1121,10 +1121,10 @@ function buildRequestForProvider_(settings, item) {
   if (platform === 'gemini') {
     var payload_ge = {
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 1000 }
+      generationConfig: { maxOutputTokens: 8192 }
     };
     return {
-      url: "https://generativelanguage.googleapis.com/v1beta/models/" + (model || 'gemini-1.5-flash') + ":generateContent?key=" + apiKey,
+      url: "https://generativelanguage.googleapis.com/v1beta/models/" + normalizeGeminiModel_(model) + ":generateContent?key=" + apiKey,
       method: "post",
       contentType: "application/json",
       headers: { "User-Agent": "GoogleAppsScript/1.0" },
@@ -1196,11 +1196,19 @@ function parseProviderResponse_(platform, httpResp) {
     } else if (platform === 'gemini') {
       if (!data.candidates || !data.candidates[0] || !data.candidates[0].content)
         return { ok:false, error:'Invalid Gemini response' };
-      var p0 = data.candidates[0].content.parts && data.candidates[0].content.parts[0];
-      content = (p0 && p0.text) || '';
+      content = extractGeminiText_(data);
       var ug = data.usageMetadata || {};
       inTok  = ug.promptTokenCount     || 0;
       outTok = ug.candidatesTokenCount || 0;
+
+    } else if (platform === 'claude') {
+      // 2026-12-15: 並列経路に claude 分岐が無く "Unsupported platform" で止まっていた不具合の修正
+      if (!data.content || !Array.isArray(data.content))
+        return { ok:false, error:'Invalid Claude response' };
+      content = extractClaudeText_(data);
+      var uc = data.usage || {};
+      inTok  = uc.input_tokens  || 0;
+      outTok = uc.output_tokens || 0;
 
     } else {
       return { ok:false, error:'Unsupported platform: ' + platform };

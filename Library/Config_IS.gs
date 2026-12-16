@@ -32,7 +32,7 @@ var IS_CONFIG = {
 
   // AI設定
   AI: {
-    MODEL: 'gpt-4o-mini',
+    MODEL: 'gpt-6-luna',
     MAX_TOKENS: 2000,
     TEMPERATURE: 0.1,   // 低温で正確な抽出
     TIMEOUT: 60000,

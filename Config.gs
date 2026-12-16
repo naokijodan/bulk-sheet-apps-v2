@@ -82,6 +82,7 @@ var CONFIG = {
     PLATFORMS: {
       openai: {
         models: {
+          'gpt-6-luna':  { input: 0.0001, output: 0.0005 },   // 2026-12-15 追加（1000トークンあたりUSD）
           'gpt-5-nano':  { combined: 0.0003 },
           'gpt-5-mini':  { combined: 0.0006 },
           'gpt-4o-mini': { combined: 0.0006 },
@@ -91,6 +92,9 @@ var CONFIG = {
       },
       claude: {
         models: {
+          'claude-haiku-5-5':          { input: 0.0001, output: 0.0005 },   // 2026-12-15 追加（1000トークンあたりUSD）
+          'claude-sonnet-5-5':         { input: 0.002,  output: 0.01   },
+          'claude-opus-5-5':           { input: 0.004,  output: 0.02   },
           'claude-3-haiku-20240307':   { combined: 0.0015 },
           'claude-3-sonnet-20240229':  { combined: 0.015  },
           'claude-3-opus-20240229':    { combined: 0.075  }
@@ -98,6 +102,8 @@ var CONFIG = {
       },
       gemini: {
         models: {
+          'gemini-3.5-flash-lite': { input: 0.0003,  output: 0.0025  },   // 2026-12-15 追加（1000トークンあたりUSD）
+          'gemini-3.8-flash':      { input: 0.00075, output: 0.00375 },   // 2027-01-01 から input 0.0015 / output 0.0075 に値上げ予定
           'gemini-1.5-flash': { combined: 0.0008 },
           'gemini-1.5-pro':   { combined: 0.0035 },
           'gemini-pro':       { combined: 0.005  }
@@ -331,7 +337,7 @@ function getSettings() {
   // すべての永続設定はDocumentPropertiesから取得（スプレッドシートに紐づく、ライブラリ更新で消えない）
   var docProps = PropertiesService.getDocumentProperties();
   var platform = docProps.getProperty('AI_PLATFORM') || 'openai';
-  var model = docProps.getProperty('AI_MODEL') || 'gpt-5-nano';
+  var model = normalizeModelByPlatform_(platform, docProps.getProperty('AI_MODEL'));
   var apiKey = (platform==='openai') ? docProps.getProperty('OPENAI_API_KEY') :
                (platform==='claude') ? docProps.getProperty('CLAUDE_API_KEY') :
                (platform==='gemini') ? docProps.getProperty('GEMINI_API_KEY') : '';
@@ -470,4 +476,77 @@ function updateListingSheetPriceFormula(workSheetName, priceDisplayMode) {
 function setPriceCellHighlight(sheet, row) {
   // ハイライト機能を無効化
   return;
+}
+
+
+/**
+ * 2026-12-15 追加: 終了したAIモデル名を後継モデルへ読み替える。
+ * 保存値（AI_MODEL）は書き換えず、使う時だけ読み替える。
+ * 2026-12-16: GPT-5 系（5.1/5.4/5.5/mini/nano/pro/chat 等）はすべて GPT-6 へ読み替える（素通りしない）。
+ * 後継は各社の公式ドキュメントの推奨に従う（OpenAI: Deprecations / Anthropic: Models・Deprecations / Google: Gemini API models）。
+ */
+function normalizeOpenAIModel_(model) {
+  var m = String(model || '').trim();
+  if (!m) return 'gpt-6-luna';
+  var key = m.toLowerCase();
+  if (/^gpt-5-nano/.test(key)) return 'gpt-6-luna';
+  if (/^gpt-5-mini/.test(key)) return 'gpt-6.1-terra';
+  if (/^gpt-4o-mini/.test(key)) return 'gpt-6-luna';
+  if (/^gpt-4o/.test(key)) return 'gpt-6-luna';
+  if (/^gpt-4\.1/.test(key)) return 'gpt-6-luna';
+  if (key === 'gpt-5' || /^gpt-5-\d{4}-\d{2}-\d{2}$/.test(key)) return 'gpt-6.2-sol';
+  if (/^gpt-5-pro/.test(key)) return 'gpt-6.2-sol';
+  if (/^gpt-5/.test(key)) return 'gpt-6-luna'; // 2026-12-16: 終了予定の有無に関係なく GPT-5 系は全部 GPT-6 へ（本人の方針）
+  return m;
+}
+
+function normalizeClaudeModel_(model) {
+  var m = String(model || '').trim();
+  if (!m) return 'claude-haiku-5-5';
+  var key = m.toLowerCase();
+  if (/^claude-(3|2|instant)/.test(key)) {
+    if (key.indexOf('opus') !== -1) return 'claude-opus-5-5';
+    if (key.indexOf('sonnet') !== -1) return 'claude-sonnet-5-5';
+    return 'claude-haiku-5-5';
+  }
+  return m;
+}
+
+function normalizeGeminiModel_(model) {
+  var m = String(model || '').trim();
+  if (!m) return 'gemini-3.5-flash-lite';
+  var key = m.toLowerCase();
+  if (/^gemini-1\.5-flash/.test(key)) return 'gemini-3.5-flash-lite';
+  if (/^gemini-1\.0/.test(key) || /^gemini-pro/.test(key) || /^gemini-1\.5-pro/.test(key)) return 'gemini-3.8-flash';
+  return m;
+}
+
+/** プラットフォーム別に読み替える（platform: openai / claude / gemini）。空の保存値は各社の既定モデルになる */
+function normalizeModelByPlatform_(platform, model) {
+  if (platform === 'claude') return normalizeClaudeModel_(model);
+  if (platform === 'gemini') return normalizeGeminiModel_(model);
+  return normalizeOpenAIModel_(model);
+}
+
+/** Claude Messages API の応答から type==='text' のブロックだけを連結して返す（thinking ブロックは読み飛ばす） */
+function extractClaudeText_(data) {
+  var out = '';
+  var blocks = (data && data.content) || [];
+  for (var i = 0; i < blocks.length; i++) {
+    var b = blocks[i];
+    if (b && b.type === 'text' && typeof b.text === 'string') out += b.text;
+  }
+  return out;
+}
+
+/** Gemini generateContent の応答から text パートだけを連結して返す（thought: true のパートは読み飛ばす） */
+function extractGeminiText_(data) {
+  var out = '';
+  var cand = data && data.candidates && data.candidates[0];
+  var parts = (cand && cand.content && cand.content.parts) || [];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i];
+    if (p && !p.thought && typeof p.text === 'string') out += p.text;
+  }
+  return out;
 }

@@ -262,7 +262,8 @@ function createOrUpdateReadme_() {
     var ps = CONFIG.RATES.PLATFORMS;
     Object.keys(ps).forEach(function(pl){
       Object.keys(ps[pl].models).forEach(function(m){
-        rateRows.push([pl + ' / ' + m, (ps[pl].models[m].combined || 0)]);
+        var rt = ps[pl].models[m];
+        rateRows.push([pl + ' / ' + m, (rt.combined || ((rt.input || rt.output) ? 'in ' + (rt.input || 0) + ' / out ' + (rt.output || 0) : 0))]);
       });
     });
   } catch(_) {}
@@ -576,7 +577,7 @@ function getSimpleExecSettings_() {
   var sheetName = (PropertiesService.getDocumentProperties().getProperty('SHEET_NAME')) || '作業シート';
   return {
     platform: 'openai',
-    model: 'gpt-5-nano',
+    model: 'gpt-6-luna',
     apiKey: apiKey,
     sheetName: sheetName,
     promptId: 'EBAY_FULL_LISTING_PROMPT'
@@ -847,7 +848,7 @@ function getSimpleSettings() {
   return {
     apiKey: getSimpleApiKey_(),
     platform: 'openai',
-    model: 'gpt-5-nano',
+    model: 'gpt-6-luna',
     promptId: 'EBAY_FULL_LISTING_PROMPT'
   };
 }
@@ -1330,7 +1331,7 @@ function testElogisticsSaveSettings() {
     var testFormData = {
       platform: 'openai',
       apiKey: 'test-key-' + Math.random(),
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
       sheetName: '作業シート',
       profitMethod: 'RATE',
       promptId: 'EBAY_FULL_LISTING_PROMPT',

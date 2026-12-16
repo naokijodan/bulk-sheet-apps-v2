@@ -833,12 +833,13 @@ function callOpenAIForDiagnosis_(prompt, apiKey) {
         'Authorization': 'Bearer ' + apiKey
       },
       payload: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-6-luna',
         messages: [
           { role: 'system', content: 'あなたはスプレッドシートの問題を診断するアシスタントです。簡潔に回答してください。' },
           { role: 'user', content: prompt }
         ],
-        max_tokens: 300
+        max_completion_tokens: 8000,   // gpt-6系は max_tokens 不可。推論を切っても余裕を確保
+        reasoning_effort: 'none'       // 診断は短い回答でよいので推論なし
       }),
       muteHttpExceptions: true
     });
@@ -866,8 +867,9 @@ function callClaudeForDiagnosis_(prompt, apiKey) {
         'anthropic-version': '2023-06-01'
       },
       payload: JSON.stringify({
-        model: 'claude-3-haiku-20240307',
+        model: 'claude-haiku-5-5',
         max_tokens: 300,
+        thinking: { type: 'disabled' },
         messages: [
           { role: 'user', content: prompt }
         ]
@@ -876,8 +878,9 @@ function callClaudeForDiagnosis_(prompt, apiKey) {
     });
 
     var json = JSON.parse(response.getContentText());
-    if (json.content && json.content[0]) {
-      return json.content[0].text;
+    var claudeText = extractClaudeText_(json);
+    if (claudeText) {
+      return claudeText;
     }
     return 'AI応答の解析に失敗しました。';
   } catch (e) {
@@ -890,19 +893,21 @@ function callClaudeForDiagnosis_(prompt, apiKey) {
  */
 function callGeminiForDiagnosis_(prompt, apiKey) {
   try {
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + apiKey;
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + apiKey;
     var response = UrlFetchApp.fetch(url, {
       method: 'post',
       contentType: 'application/json',
       payload: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }]
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 8192 }
       }),
       muteHttpExceptions: true
     });
 
     var json = JSON.parse(response.getContentText());
     if (json.candidates && json.candidates[0] && json.candidates[0].content) {
-      return json.candidates[0].content.parts[0].text;
+      var geminiText = extractGeminiText_(json);
+      if (geminiText) return geminiText;
     }
     return 'AI応答の解析に失敗しました。';
   } catch (e) {

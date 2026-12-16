@@ -41,7 +41,7 @@ var GEMINI_MODEL = 'gemini-2.5-flash-lite';
 var GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // ===== OpenAI 設定（プロバイダ切替時に使用） =====
-var OPENAI_MODEL_DEFAULT = 'gpt-5.5';
+var OPENAI_MODEL_DEFAULT = 'gpt-6-luna';
 var AI_PROVIDER_DEFAULT = 'gemini';
 var OPENAI_RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
 var OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
@@ -112,7 +112,9 @@ function getAIProvider_() {
 
 function getOpenAIModel_() {
   var v = PropertiesService.getDocumentProperties().getProperty('EBAPI_OPENAI_MODEL');
-  return (v && String(v).trim()) ? String(v).trim() : OPENAI_MODEL_DEFAULT;
+  var value = (v && String(v).trim()) ? String(v).trim() : OPENAI_MODEL_DEFAULT;
+  // 2026-12-16: 保存値は書き換えず、読む時に GPT-5 系などを GPT-6 へ読み替える
+  return (typeof normalizeOpenAIModel_ === 'function') ? normalizeOpenAIModel_(value) : value;
 }
 
 /**
@@ -206,14 +208,14 @@ function ebApiBuildAllSettingsHtml() {
     + '<div class="row">'
     + '<label class="field-label" for="openaiModel">OpenAI モデル</label>'
     + '<select id="openaiModel">'
-    + '<option value="gpt-5.5" <?= openaiModel === "gpt-5.5" ? "selected" : "" ?>>gpt-5.5 (Codex CLI デフォルト)</option>'
-    + '<option value="gpt-5.4" <?= openaiModel === "gpt-5.4" ? "selected" : "" ?>>gpt-5.4</option>'
-    + '<option value="gpt-5.4-mini" <?= openaiModel === "gpt-5.4-mini" ? "selected" : "" ?>>gpt-5.4-mini</option>'
-    + '<? if (openaiModel && ["gpt-5.5","gpt-5.4","gpt-5.4-mini"].indexOf(openaiModel) === -1) { ?>'
+    + '<option value="gpt-6-luna" <?= openaiModel === "gpt-6-luna" ? "selected" : "" ?>>GPT-6 Luna（最安・推奨）</option>'
+    + '<option value="gpt-6.1-terra" <?= openaiModel === "gpt-6.1-terra" ? "selected" : "" ?>>GPT-6.1 Terra</option>'
+    + '<option value="gpt-6.2-sol" <?= openaiModel === "gpt-6.2-sol" ? "selected" : "" ?>>GPT-6.2 Sol</option>'
+    + '<? if (openaiModel && ["gpt-6-luna","gpt-6.1-terra","gpt-6.2-sol"].indexOf(openaiModel) === -1) { ?>'
     + '<option value="<?= openaiModel ?>" selected><?= openaiModel ?> (現在値)</option>'
     + '<? } ?>'
     + '</select>'
-    + '<div class="hint">2026-05-19 時点の Codex CLI 実モデル名</div>'
+    + '<div class="hint">2026-12-16: GPT-5 系は終了扱い。保存済みの GPT-5 系は自動で GPT-6 に読み替えます</div>'
     + '</div>'
 
     + '<h4>共通設定</h4>'
@@ -354,8 +356,9 @@ function ebApiSaveAllSettings(formData) {
   // AI プロバイダ（不正値は gemini にフォールバック）
   var aiProvider = (formData.aiProvider && String(formData.aiProvider).toLowerCase() === 'openai') ? 'openai' : 'gemini';
 
-  // OpenAI モデル（空ならデフォルト）
+  // OpenAI モデル（空ならデフォルト。GPT-5 系などは保存前に GPT-6 へ読み替える）
   var openaiModel = (formData.openaiModel && String(formData.openaiModel).trim()) ? String(formData.openaiModel).trim() : OPENAI_MODEL_DEFAULT;
+  if (typeof normalizeOpenAIModel_ === 'function') openaiModel = normalizeOpenAIModel_(openaiModel);
 
   // 秒 → ms 変換（既存キー GEMINI_REQUEST_INTERVAL_MS との互換維持）
   var intervalMs = intervalSec * 1000;
@@ -990,7 +993,7 @@ function parseGeminiResponse_(response) {
  */
 function buildOpenAIRequest_(item, apiKey) {
   var model = getOpenAIModel_();
-  var isGpt5 = /^gpt-5/i.test(model);
+  var isGpt5 = /^gpt-[56]/i.test(model);
 
   // ユーザープロンプト（buildGeminiRequest_ と同じ内容）
   var userPromptLines = [

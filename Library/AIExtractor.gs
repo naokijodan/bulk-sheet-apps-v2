@@ -3,7 +3,7 @@
 
 // デフォルト設定（IS_CONFIG.AI が未定義のときに使用）
 var AIEX_DEFAULTS_ = {
-  MODEL: 'gpt-4o-mini',
+  MODEL: 'gpt-6-luna',
   TEMPERATURE: 0.2,
   MAX_TOKENS: 1200,
   TIMEOUT: 60000,
@@ -506,7 +506,8 @@ function callOpenAI_(prompt) {
       { role: 'user', content: prompt }
     ],
     temperature: cfg.TEMPERATURE,
-    max_tokens: cfg.MAX_TOKENS,
+    max_completion_tokens: Math.max(cfg.MAX_TOKENS || 0, 8000),   // gpt-6系は max_tokens 不可。推論を切っても余裕を確保
+    reasoning_effort: 'none',   // none のとき temperature は使える
     response_format: { type: 'json_object' }
   };
 
@@ -564,7 +565,8 @@ function callOpenAIBatch_(prompts) {
           { role: 'user', content: prompts[i] }
         ],
         temperature: cfg.TEMPERATURE,
-        max_tokens: cfg.MAX_TOKENS,
+        max_completion_tokens: Math.max(cfg.MAX_TOKENS || 0, 8000),
+        reasoning_effort: 'none',
         response_format: { type: 'json_object' }
       }),
       muteHttpExceptions: true

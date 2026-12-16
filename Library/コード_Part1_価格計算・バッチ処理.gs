@@ -126,7 +126,7 @@ function initialSetup() {
       claude: claudeKey.length > 0,
       gemini: geminiKey.length > 0
     };
-    tmpl.currentModel = props.getProperty('AI_MODEL') || 'gpt-5-nano';
+    tmpl.currentModel = normalizeModelByPlatform_(props.getProperty('AI_PLATFORM') || 'openai', props.getProperty('AI_MODEL'));
     tmpl.currentSheetName = props.getProperty('SHEET_NAME') || '作業シート';
     tmpl.currentProfitCalculationMethod = props.getProperty('PROFIT_CALC_METHOD') || 'RATE';
     tmpl.currentPromptId = props.getProperty('PROMPT_ID') || 'EBAY_FULL_LISTING_PROMPT';
@@ -4189,7 +4189,7 @@ function checkCurrentValidation() {
     var props = PropertiesService.getDocumentProperties();
     var docProps = PropertiesService.getDocumentProperties();
     var platform = props.getProperty('AI_PLATFORM') || 'openai';
-    var model = props.getProperty('AI_MODEL') || 'gpt-5-nano';
+    var model = normalizeModelByPlatform_(platform, props.getProperty('AI_MODEL'));
     // APIキーはDocumentPropertiesからチェック
     var apiKeyStatus = '';
     if (platform==='openai') apiKeyStatus = docProps.getProperty('OPENAI_API_KEY') ? '✅ 設定済み' : '❌ 未設定';
